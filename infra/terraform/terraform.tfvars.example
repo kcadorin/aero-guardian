@@ -1,0 +1,14 @@
+domain = "aeroguardian.com.br"
+
+# Existing hosted zone, or leave empty to create one.
+# route53_zone_id = "Z0123456789ABCDEFGHIJ"
+
+# Enables the GitHub Actions deploy role.
+# github_repository = "owner/aero-guardian"
+
+# DNS hosted at a provider that cannot delegate a subdomain (e.g. registro.br):
+# manage_dns = false
+
+# Cost alerts (whole account). No budget is created without an address.
+# budget_monthly_usd  = 40
+# budget_alert_emails = ["alerts@example.com"]

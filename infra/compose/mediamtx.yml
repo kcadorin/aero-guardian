@@ -1,0 +1,52 @@
+# Media server: receives the controller's stream (WHIP or RTMP) and serves it
+# to browsers (WHEP, with LL-HLS as fallback). Unlisted settings keep defaults.
+
+logLevel: info
+
+# Who may publish or read is decided by the API from a signed token carried in
+# the URL query (?token=...).
+authMethod: http
+authHTTPAddress: http://api:3001/internal/media/auth
+# The control API and metrics are reachable only inside the compose network.
+authHTTPExclude:
+  - action: api
+  - action: metrics
+  - action: pprof
+
+api: true
+apiAddress: :9997
+metrics: true
+metricsAddress: :9998
+
+rtsp: false
+srt: false
+
+rtmp: true
+rtmpAddress: :1935
+
+hls: true
+hlsAddress: :8888
+hlsVariant: lowLatency
+hlsTrustedProxies: [172.16.0.0/12]
+
+webrtc: true
+webrtcAddress: :8889
+webrtcTrustedProxies: [172.16.0.0/12]
+webrtcLocalUDPAddress: :8189
+# TCP fallback for viewers on networks that block UDP.
+webrtcLocalTCPAddress: :8189
+# Container interface addresses are useless to clients; the public address
+# comes from MTX_WEBRTCADDITIONALHOSTS.
+webrtcIPsFromInterfaces: false
+
+pathDefaults:
+  source: publisher
+  # A controller that reconnects takes over its own path.
+  overridePublisher: true
+  record: false
+
+paths:
+  # Transmission tests: test/<gateway sn>. Never recorded.
+  "~^test/[A-Za-z0-9_-]+$": {}
+  # Rondas: r/<ronda id>. Recording is switched on with the recording pipeline.
+  "~^r/[0-9a-f-]{36}$": {}

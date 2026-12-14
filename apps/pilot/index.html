@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#11284a" />
+    <title>Aero Guardian: piloto</title>
+  </head>
+  <body>
+    <header>
+      <span class="brand">
+        <svg viewBox="-24 -24 48 48" aria-hidden="true">
+          <g stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none">
+            <path d="M-9 -9 9 9M9 -9 -9 9" />
+            <circle cx="-13" cy="-13" r="7" />
+            <circle cx="13" cy="-13" r="7" />
+            <circle cx="-13" cy="13" r="7" />
+            <circle cx="13" cy="13" r="7" />
+          </g>
+          <circle r="4.5" fill="#ffb648" />
+        </svg>
+        Aero Guardian
+      </span>
+      <span class="who">Piloto</span>
+    </header>
+
+    <main>
+      <form id="login" hidden>
+        <h1>Entrar</h1>
+        <label>E-mail <input name="email" type="email" autocomplete="username" required /></label>
+        <label>Senha <input name="password" type="password" autocomplete="current-password" required /></label>
+        <button type="submit">Entrar</button>
+        <p class="error" id="login-error" role="alert"></p>
+      </form>
+
+      <div id="panel" class="panel" hidden>
+        <section>
+          <h2>Equipamento</h2>
+          <dl>
+            <div><dt>Controle</dt><dd id="s-gateway">Aguardando</dd></div>
+            <div><dt>Aeronave</dt><dd id="s-aircraft">Aguardando</dd></div>
+            <div><dt>Licença DJI</dt><dd id="s-license">Aguardando</dd></div>
+            <div><dt>Conexão com a nuvem</dt><dd id="s-mqtt">Aguardando</dd></div>
+            <div><dt>Transmissão</dt><dd id="s-live">Parada</dd></div>
+            <div><dt>Modo de voo</dt><dd id="s-mode">Aguardando</dd></div>
+          </dl>
+        </section>
+
+        <section>
+          <h2>Teste de transmissão</h2>
+          <label>Câmera <select id="source"></select></label>
+          <div class="actions">
+            <button type="button" id="start-whip">Iniciar por WebRTC</button>
+            <button type="button" id="start-rtmp">Iniciar por RTMP</button>
+            <button type="button" id="stop" class="secondary">Parar transmissão</button>
+          </div>
+          <p id="view"></p>
+
+          <h2>Registro</h2>
+          <pre id="log" aria-live="polite"></pre>
+          <button type="button" id="logout" class="secondary quiet">Sair</button>
+        </section>
+      </div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

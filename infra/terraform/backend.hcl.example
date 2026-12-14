@@ -1,0 +1,9 @@
+# terraform init -backend-config=backend.hcl
+# The state bucket is created once, by hand, with versioning enabled:
+#   aws s3api create-bucket --bucket <name> --region sa-east-1 \
+#     --create-bucket-configuration LocationConstraint=sa-east-1
+#   aws s3api put-bucket-versioning --bucket <name> \
+#     --versioning-configuration Status=Enabled
+bucket = "aero-guardian-tfstate-<account id>"
+key    = "prod/terraform.tfstate"
+region = "sa-east-1"

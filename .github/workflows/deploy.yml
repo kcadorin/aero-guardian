@@ -1,0 +1,84 @@
+name: Deploy
+
+# Not exercised yet: it needs the AWS stack from infra/terraform and the
+# repository variables below. Run it by hand the first time.
+#
+# Repository variables (Settings > Variables):
+#   AWS_REGION, AWS_DEPLOY_ROLE_ARN, ECR_REPOSITORY_URL, INSTANCE_ID,
+#   WEB_BUCKET, ARTIFACTS_BUCKET, CLOUDFRONT_DISTRIBUTION_ID, DOMAIN
+# All of them are Terraform outputs.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04-arm
+    env:
+      IMAGE: ${{ vars.ECR_REPOSITORY_URL }}:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push the API image
+        run: |
+          docker build -f apps/api/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+
+      - name: Build the static apps
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @aero/shared build
+          pnpm --filter @aero/web build
+          pnpm --filter @aero/pilot build
+
+      - name: Publish the client PWA
+        run: |
+          aws s3 sync apps/web/dist "s3://${{ vars.WEB_BUCKET }}" --delete
+          aws cloudfront create-invalidation \
+            --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}" --paths "/*"
+
+      - name: Stage files for the instance
+        run: |
+          aws s3 sync apps/pilot/dist "s3://${{ vars.ARTIFACTS_BUCKET }}/pilot" --delete
+          aws s3 sync infra/compose "s3://${{ vars.ARTIFACTS_BUCKET }}/compose" \
+            --delete --exclude ".env" --exclude "data/*"
+
+      - name: Roll the instance
+        run: |
+          cat > commands.json <<JSON
+          {"commands": [
+            "set -euo pipefail",
+            "mkdir -p /opt/aero/compose",
+            "aws s3 cp s3://${{ vars.ARTIFACTS_BUCKET }}/compose/deploy.sh /opt/aero/compose/deploy.sh --only-show-errors",
+            "bash /opt/aero/compose/deploy.sh ${{ vars.ARTIFACTS_BUCKET }} ${IMAGE} ${{ vars.DOMAIN }} ${{ vars.AWS_REGION }}"
+          ]}
+          JSON
+          id=$(aws ssm send-command \
+            --instance-ids "${{ vars.INSTANCE_ID }}" \
+            --document-name AWS-RunShellScript \
+            --parameters file://commands.json \
+            --query Command.CommandId --output text)
+          aws ssm wait command-executed --command-id "$id" --instance-id "${{ vars.INSTANCE_ID }}" || true
+          aws ssm get-command-invocation --command-id "$id" --instance-id "${{ vars.INSTANCE_ID }}" \
+            --query '{status: Status, out: StandardOutputContent, err: StandardErrorContent}'
+          status=$(aws ssm get-command-invocation --command-id "$id" \
+            --instance-id "${{ vars.INSTANCE_ID }}" --query Status --output text)
+          test "$status" = "Success"

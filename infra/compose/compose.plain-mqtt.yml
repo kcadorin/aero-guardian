@@ -1,0 +1,8 @@
+# Fallback: publishes plain MQTT (tcp://<host>:1883) to the internet.
+# Use only if the hardware spike shows Pilot 2 refuses wss://, and then set
+# MQTT_PUBLIC_URL=tcp://mqtt.<domain>:1883. Traffic on this port is not
+# encrypted: telemetry and the controller's broker password travel in clear.
+services:
+  mosquitto:
+    ports:
+      - "1883:1883/tcp"

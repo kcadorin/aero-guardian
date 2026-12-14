@@ -1,0 +1,104 @@
+name: aero-guardian
+
+x-restart: &restart
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "20m", max-file: "5" }
+
+services:
+  postgres:
+    <<: *restart
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: aero
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: aero
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aero -d aero"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Applies schema migrations as the owner role, then exits.
+  migrate:
+    image: ${API_IMAGE:-aero-guardian-api:local}
+    build:
+      context: ../..
+      dockerfile: apps/api/Dockerfile
+    command: ["node", "dist/db/migrate.js"]
+    environment:
+      DATABASE_OWNER_URL: postgres://aero:${POSTGRES_PASSWORD}@postgres:5432/aero
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?}
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *restart
+    image: ${API_IMAGE:-aero-guardian-api:local}
+    environment:
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DATABASE_URL: postgres://aero_app:${APP_DB_PASSWORD}@postgres:5432/aero
+      WEB_ORIGINS: ${SITE_SCHEME:-https}://app.${DOMAIN:?},${SITE_SCHEME:-https}://pilot.${DOMAIN}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CPF_ENC_KEY: ${CPF_ENC_KEY:?}
+      TOKEN_HMAC_KEY: ${TOKEN_HMAC_KEY:?}
+      MQTT_URL: mqtt://mosquitto:1883
+      MQTT_API_PASSWORD: ${MQTT_API_PASSWORD:?}
+      MQTT_PUBLIC_URL: ${MQTT_PUBLIC_URL:?}
+      MEDIA_WHIP_BASE_URL: ${SITE_SCHEME:-https}://media.${DOMAIN}
+      MEDIA_RTMP_BASE_URL: rtmp://media.${DOMAIN}:1935
+      MEDIA_VIEW_BASE_URL: ${SITE_SCHEME:-https}://media.${DOMAIN}
+      MEDIA_API_URL: http://mediamtx:9997
+      DJI_APP_ID: ${DJI_APP_ID:-}
+      DJI_APP_KEY: ${DJI_APP_KEY:-}
+      DJI_APP_LICENSE: ${DJI_APP_LICENSE:-}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  mosquitto:
+    <<: *restart
+    image: iegomez/mosquitto-go-auth:3.0.0-mosquitto_2.0.18
+    volumes:
+      - ./mosquitto.conf:/etc/mosquitto/mosquitto.conf:ro
+
+  mediamtx:
+    <<: *restart
+    image: bluenviron/mediamtx:1.21.4
+    environment:
+      # Public address viewers and the controller use for the WebRTC media path.
+      MTX_WEBRTCADDITIONALHOSTS: ${MEDIA_PUBLIC_HOST:?}
+    volumes:
+      - ./mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - "8189:8189/udp"
+      - "8189:8189/tcp"
+      - "1935:1935/tcp"
+
+  caddy:
+    <<: *restart
+    image: caddy:2-alpine
+    environment:
+      DOMAIN: ${DOMAIN}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
+      APP_SITE: ${APP_SITE:-${SITE_SCHEME:-https}://app.${DOMAIN}}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@example.com}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${PILOT_DIST:-../../apps/pilot/dist}:/srv/pilot:ro
+      - ${WEB_DIST:-../../apps/web/dist}:/srv/web:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    depends_on: [api, mediamtx, mosquitto]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

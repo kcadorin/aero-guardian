@@ -1,0 +1,62 @@
+{
+	email {$ACME_EMAIL:admin@example.com}
+}
+
+# SITE_SCHEME is "https" in production (certificates from Let's Encrypt) and
+# "http" for local runs on *.localhost.
+
+{$SITE_SCHEME:https}://api.{$DOMAIN} {
+	encode zstd gzip
+	# CloudFront forwards app.<domain>/api/* here with the prefix intact.
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy api:3000
+	}
+}
+
+# Client PWA, for running the whole product from one machine (local tests, or
+# a single small instance). When CloudFront serves the PWA from S3, APP_SITE is
+# pointed at an unused plain-HTTP address so Caddy does not request a
+# certificate for a name whose DNS belongs to CloudFront.
+{$APP_SITE} {
+	encode zstd gzip
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Page loaded by the DJI Pilot 2 webview. The API is mounted under /api on the
+# same origin, so the session cookie is first-party inside the webview.
+{$SITE_SCHEME:https}://pilot.{$DOMAIN} {
+	encode zstd gzip
+	handle_path /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		root * /srv/pilot
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# WHIP ingest from the controller, WHEP playback for browsers.
+{$SITE_SCHEME:https}://media.{$DOMAIN} {
+	reverse_proxy mediamtx:8889
+}
+
+# LL-HLS fallback playback.
+{$SITE_SCHEME:https}://hls.{$DOMAIN} {
+	reverse_proxy mediamtx:8888
+}
+
+# MQTT over WebSocket for the controller.
+{$SITE_SCHEME:https}://mqtt.{$DOMAIN} {
+	reverse_proxy mosquitto:9001
+}

@@ -1,0 +1,7 @@
+**/node_modules
+**/dist
+.git
+infra/terraform
+infra/compose/data
+**/.env
+**/.env.*
